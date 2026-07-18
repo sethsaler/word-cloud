@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Book Phrase Analyzer</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="shell">
+    <header><p class="eyebrow">A quiet, private writing tool</p><h1>Book Phrase Analyzer</h1><p class="intro">Find repeated phrases in your manuscript — entirely on your computer.</p></header>
+    <section class="card">
+      <div id="dropzone" class="dropzone"><strong>Drop your manuscript here</strong><span>or <label for="file">choose a file</label></span><small>TXT, Markdown, DOCX, PDF, or RTF</small><input id="file" type="file" accept=".txt,.md,.docx,.pdf,.rtf"></div>
+      <button id="pasteToggle" class="text-button">Or paste text instead</button>
+      <textarea id="paste" class="paste hidden" placeholder="Paste your manuscript here…"></textarea>
+      <div class="controls">
+        <fieldset><legend>Phrase lengths</legend><label><input class="n" type="checkbox" value="3" checked> 3</label><label><input class="n" type="checkbox" value="4" checked> 4</label><label><input class="n" type="checkbox" value="5" checked> 5</label><label><input class="n" type="checkbox" value="6" checked> 6</label></fieldset>
+        <label>Minimum repeats <input id="minCount" type="number" min="2" value="2"></label>
+        <label><input id="ignore" type="checkbox"> Hide phrases made only of common words</label>
+        <label><input id="collapse" type="checkbox"> Hide phrases that only appear inside longer ones</label>
+      </div>
+      <button id="analyze" class="primary">Analyze manuscript</button>
+      <p id="status" class="status"></p>
+    </section>
+    <section id="results" class="results hidden">
+      <div class="summary"><div><span id="wordCount">0</span><small>words</small></div><div><span id="phraseCount">0</span><small>repeated phrases</small></div><button id="download" class="secondary">Download CSV</button></div>
+      <input id="filter" class="filter" type="search" placeholder="Search phrases…">
+      <div class="table-wrap"><table><thead><tr><th data-sort="phrase">Phrase</th><th data-sort="n">Words</th><th data-sort="count">Times used</th></tr></thead><tbody id="tableBody"></tbody></table></div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
