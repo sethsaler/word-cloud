@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>word-cloud</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e222b;
+    --border: #2a2f3a;
+    --text: #e6e8ec;
+    --muted: #9aa3b2;
+    --accent: #6ea8fe;
+    --accent-2: #b08bff;
+    --good: #4ade80;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(1200px 600px at 70% -10%, #1b2030 0%, var(--bg) 60%);
+    color: var(--text);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  header h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -0.02em; }
+  header h1 span { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { margin: 0; color: var(--muted); }
+
+  .drop {
+    display: block;
+    margin: 24px 0;
+    border: 1.5px dashed var(--border);
+    border-radius: 16px;
+    padding: 40px 24px;
+    text-align: center;
+    background: var(--panel);
+    transition: border-color .15s, background .15s;
+    cursor: pointer;
+  }
+  .drop:hover { border-color: var(--accent); }
+  .drop.drag { border-color: var(--accent); background: var(--panel-2); }
+  .drop input { display: none; }
+  .drop .big { font-size: 15px; color: var(--text); }
+  .drop .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .drop .fname { color: var(--good); font-weight: 600; }
+
+  .opts { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 4px 0 20px; color: var(--muted); font-size: 13px; }
+  .opts label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; user-select: none; }
+  .opts input { accent-color: var(--accent); }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 8px 0 24px; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .stat .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .stat .v { font-size: 22px; font-weight: 600; margin-top: 4px; }
+
+  section { margin: 28px 0; }
+  section h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+
+  .cloud { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 22px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; min-height: 80px; }
+  .cloud .w { color: var(--text); line-height: 1; white-space: nowrap; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td.phrase { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  td.c { text-align: right; color: var(--accent); width: 90px; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--panel-2); }
+
+  .empty { color: var(--muted); text-align: center; padding: 30px; }
+  .bar { height: 6px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .meter { width: 120px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tabs button { background: var(--panel); border: 1px solid var(--border); color: var(--muted); padding: 7px 14px; border-radius: 999px; cursor: pointer; font: inherit; }
+  .tabs button.on { color: var(--text); border-color: var(--accent); background: var(--panel-2); }
+  .pill { font-size: 11px; color: var(--muted); margin-left: 6px; }
+  .err { color: #ff8b8b; background: #2a1414; border: 1px solid #5a2222; padding: 12px 14px; border-radius: 10px; margin: 16px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span>word-cloud</span></h1>
+    <p>Upload a text file and see repeated phrases. Everything runs locally in your browser — the file never leaves your machine.</p>
+  </header>
+
+  <label class="drop" id="drop">
+    <div class="big" id="dropBig">Drop a text file here, or <u>click to choose</u></div>
+    <div class="hint" id="dropHint">Plain text (.txt, .md, .csv, …). Book-length files are fine.</div>
+    <input type="file" id="file" accept=".txt,.md,.csv,.log,.json,text/*">
+  </label>
+
+  <div class="opts">
+    <label><input type="checkbox" id="ignoreStop" checked> Ignore common English stopwords</label>
+    <label>Min phrase repeats: <input type="number" id="minCount" value="2" min="2" max="10" style="width:64px"></label>
+    <span class="pill" id="status"></span>
+  </div>
+
+  <div id="results" hidden>
+    <div class="stats" id="stats"></div>
+
+    <section>
+      <h2>Word cloud</h2>
+      <div class="cloud" id="cloud"></div>
+    </section>
+
+    <section>
+      <h2>Repeated phrases</h2>
+      <div class="tabs" id="tabs"></div>
+      <div id="phraseTable"></div>
+    </section>
+  </div>
+
+  <div id="errorBox"></div>
+</div>
+
+<script>
+"use strict";
+
+const STOPWORDS = new Set(("a about above after again against all am an and any are aren't as at be because been before being below between both but by can't cannot could couldn't did didn't do does doesn't doing don't down during each few for from further had hadn't has hasn't have haven't having he he'd he'll he's her here here's hers herself him himself his how how's i i'd i'll i'm i've if in into is isn't it it's its itself let's me more most mustn't my myself no nor not of off on once only or other ought our ours ourselves out over own same shan't she she'd she'll she's should shouldn't so some such than that that's the their theirs them themselves then there there's these they they'd they'll they're they've this those through to too under until up very was wasn't we we'd we'll we're we've were weren't what what's when when's where where's which while who who's whom why why's with won't would wouldn't you you'd you'll you're you've your yours yourself yourselves").split(/\s+/));
+
+const $ = (id) => document.getElementById(id);
+const drop = $("drop"), fileInput = $("file"), dropBig = $("dropBig"), dropHint = $("dropHint");
+const ignoreStop = $("ignoreStop"), minCount = $("minCount"), status = $("status");
+const results = $("results"), statsEl = $("stats"), cloud = $("cloud");
+const tabsEl = $("tabs"), phraseTable = $("phraseTable"), errorBox = $("errorBox");
+
+let lastText = "";
+let activeTab = 2;
+
+["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("drag"); }));
+["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("drag"); }));
+drop.addEventListener("drop", e => {
+  const f = e.dataTransfer.files[0];
+  if (f) readFile(f);
+});
+fileInput.addEventListener("change", () => {
+  const f = fileInput.files[0];
+  if (f) readFile(f);
+});
+[ignoreStop, minCount].forEach(el => el.addEventListener("change", () => { if (lastText) render(analyze(lastText)); }));
+
+function readFile(f) {
+  errorBox.innerHTML = "";
+  if (f.size > 50 * 1024 * 1024) { showError("File is larger than 50 MB — please use a smaller file."); return; }
+  dropBig.innerHTML = `Reading <span class="fname">${escapeHtml(f.name)}</span>…`;
+  status.textContent = "";
+  const reader = new FileReader();
+  reader.onload = () => {
+    lastText = String(reader.result || "");
+    dropBig.innerHTML = `Loaded <span class="fname">${escapeHtml(f.name)}</span> — ${(f.size/1024).toFixed(1)} KB`;
+    dropHint.textContent = "Click or drop another file to replace it.";
+    run();
+  };
+  reader.onerror = () => { showError("Could not read the file."); dropBig.innerHTML = "Drop a text file here, or <u>click to choose</u>"; };
+  reader.readAsText(f);
+}
+
+function run() {
+  try {
+    status.textContent = "analyzing…";
+    setTimeout(() => {
+      const t0 = performance.now();
+      const r = analyze(lastText);
+      render(r);
+      status.textContent = `done in ${Math.round(performance.now() - t0)} ms`;
+    }, 0);
+  } catch (e) {
+    showError(String(e && e.message || e));
+  }
+}
+
+function analyze(text) {
+  const lower = text.toLowerCase();
+  const words = lower.match(/[a-z0-9][a-z0-9'’-]*/g) || [];
+  const totalWords = words.length;
+  const totalChars = text.length;
+  if (totalWords === 0) throw new Error("No readable words found in this file.");
+
+  const wordFreq = new Map();
+  for (const w of words) wordFreq.set(w, (wordFreq.get(w) || 0) + 1);
+
+  const ignore = ignoreStop.checked;
+  const visibleWords = ignore ? words.filter(w => !STOPWORDS.has(w)) : words;
+  const visibleFreq = new Map();
+  for (const w of visibleWords) visibleFreq.set(w, (visibleFreq.get(w) || 0) + 1);
+
+  function ngrams(n, src) {
+    const m = new Map();
+    const min = Math.max(2, parseInt(minCount.value, 10) || 2);
+    for (let i = 0; i + n <= src.length; i++) {
+      const key = src.slice(i, i + n).join(" ");
+      m.set(key, (m.get(key) || 0) + 1);
+    }
+    const out = [];
+    for (const [k, c] of m) if (c >= min) out.push([k, c]);
+    out.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return out;
+  }
+
+  const bigrams = ngrams(2, words);
+  const trigrams = ngrams(3, words);
+  const quadgrams = ngrams(4, words);
+
+  return {
+    totalWords, uniqueWords: wordFreq.size, totalChars,
+    visibleFreq, bigrams, trigrams, quadgrams,
+  };
+}
+
+function render(r) {
+  results.hidden = false;
+
+  statsEl.innerHTML = "";
+  const items = [
+    ["Total words", r.totalWords.toLocaleString()],
+    ["Unique words", r.uniqueWords.toLocaleString()],
+    ["Characters", r.totalChars.toLocaleString()],
+    ["Repeated 2-word phrases", r.bigrams.length.toLocaleString()],
+  ];
+  for (const [k, v] of items) {
+    const d = document.createElement("div"); d.className = "stat";
+    d.innerHTML = `<div class="k">${k}</div><div class="v">${v}</div>`;
+    statsEl.appendChild(d);
+  }
+
+  renderCloud(r.visibleFreq);
+
+  const tabs = [[2, "2-word", r.bigrams], [3, "3-word", r.trigrams], [4, "4-word", r.quadgrams]];
+  tabsEl.innerHTML = "";
+  for (const [n, label, data] of tabs) {
+    const b = document.createElement("button");
+    b.textContent = `${label} (${data.length.toLocaleString()})`;
+    b.dataset.n = String(n);
+    if (n === activeTab) b.classList.add("on");
+    b.addEventListener("click", () => { activeTab = n; renderPhrases(data); syncTabs(); });
+    tabsEl.appendChild(b);
+  }
+  const active = tabs.find(t => t[0] === activeTab) || tabs[0];
+  renderPhrases(active[2]);
+  syncTabs();
+}
+
+function syncTabs() {
+  for (const b of tabsEl.children) b.classList.toggle("on", b.dataset.n === String(activeTab));
+}
+
+function renderCloud(freq) {
+  cloud.innerHTML = "";
+  const entries = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 100);
+  if (entries.length === 0) {
+    cloud.innerHTML = '<div class="empty">No words to show (try unchecking "Ignore common English stopwords").</div>';
+    return;
+  }
+  const max = entries[0][1], min = entries[entries.length - 1][1];
+  for (const [w, c] of entries) {
+    const span = document.createElement("span");
+    span.className = "w";
+    const t = max <= min ? 0.6 : (c - min) / (max - min);
+    const size = 13 + t * 34;
+    const hue = 210 - t * 60;
+    span.style.fontSize = size.toFixed(1) + "px";
+    span.style.color = `hsl(${hue.toFixed(0)} 80% ${(65 + t * 12).toFixed(0)}%)`;
+    span.style.fontWeight = (300 + t * 500).toFixed(0);
+    span.textContent = w;
+    span.title = `${c.toLocaleString()} occurrences`;
+    cloud.appendChild(span);
+  }
+}
+
+function renderPhrases(data) {
+  phraseTable.innerHTML = "";
+  if (data.length === 0) {
+    phraseTable.innerHTML = '<div class="empty">No repeated phrases at this length. Try lowering "Min phrase repeats".</div>';
+    return;
+  }
+  const top = data.slice(0, 50);
+  const max = top[0][1];
+  const table = document.createElement("table");
+  table.innerHTML = `<thead><tr><th>#</th><th>Phrase</th><th>Count</th><th style="width:140px">Frequency</th></tr></thead>`;
+  const tbody = document.createElement("tbody");
+  top.forEach(([phrase, c], i) => {
+    const tr = document.createElement("tr");
+    const pct = max ? c / max : 0;
+    tr.innerHTML = `<td style="color:var(--muted)">${i + 1}</td>`
+      + `<td class="phrase">${escapeHtml(phrase)}</td>`
+      + `<td class="c">${c.toLocaleString()}</td>`
+      + `<td><div class="bar meter"><i style="width:${(pct * 100).toFixed(1)}%"></i></div></td>`;
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  phraseTable.appendChild(table);
+  if (data.length > 50) {
+    const note = document.createElement("div");
+    note.className = "empty";
+    note.textContent = `Showing top 50 of ${data.length.toLocaleString()} repeated phrases.`;
+    phraseTable.appendChild(note);
+  }
+}
+
+function showError(msg) {
+  errorBox.innerHTML = `<div class="err">${escapeHtml(msg)}</div>`;
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+</script>
+</body>
+</html>
