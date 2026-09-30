@@ -16,6 +16,23 @@ from analyzer import WORD_RE, analyze, extract_text
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 MAX_RESULTS = 2000
+MAX_BODY = 128 * 1024 * 1024
+DEFAULT_NS = [3, 4, 5, 6]
+
+
+def _clean_ns(raw):
+    """Keep requested n-gram sizes sane: integers 1-12, at most 8 distinct."""
+    if not isinstance(raw, (list, tuple)):
+        return list(DEFAULT_NS)
+    values = set()
+    for item in raw:
+        try:
+            n = int(item)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= n <= 12:
+            values.add(n)
+    return sorted(values)[:8]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -49,6 +66,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if length > MAX_BODY:
+            self._send(413, json.dumps({"error": "Upload too large (128 MB max)."}), "application/json; charset=utf-8")
+            return
+        try:
             body = self.rfile.read(length)
             content_type = self.headers.get("Content-Type", "")
             if content_type.startswith("multipart/form-data"):
@@ -58,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
                 text = str(payload.get("text", ""))
                 filename = "pasted.txt"
                 options = payload
-            ns = options.get("ns", [3, 4, 5, 6])
+            ns = _clean_ns(options.get("ns", DEFAULT_NS))
             min_count = max(1, int(options.get("min_count", 2)))
             phrases = analyze(
                 text,
